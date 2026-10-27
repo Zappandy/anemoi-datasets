@@ -22,6 +22,11 @@ from anemoi.datasets.compat.codecs import numcodecs_codec, zarr3_codec
 LOG = logging.getLogger(__name__)
 
 
+# Keys that older recipes have under ``output``. They only ever took one value
+# and are no longer read, so they are ignored without a warning.
+_LEGACY_OUTPUT_KEYS = frozenset({"ensemble_dimension", "flatten_grid", "statistics"})
+
+
 class OutputBase(BaseModel):
     """Base class for output configuration."""
 
@@ -46,6 +51,22 @@ class OutputBase(BaseModel):
         if format == "zarr3" and zarr_version < 3:
             raise ValueError("'output.format: \"zarr3\"' requires zarr-python>=3")
         return format
+
+    @model_validator(mode="before")
+    @classmethod
+    def _warn_about_unknown_keys(cls, data: Any) -> Any:
+        """Warn about keys that are not options of the output, which pydantic would drop silently."""
+        if not isinstance(data, dict):
+            return data
+        for key in sorted(set(data) - set(cls.model_fields) - _LEGACY_OUTPUT_KEYS):
+            if key == "zarr_format":
+                LOG.warning(
+                    "'output.zarr_format' is not an option and is ignored; "
+                    "use 'output.format: zarr2' or 'output.format: zarr3'."
+                )
+            else:
+                LOG.warning("'output.%s' is not an option and is ignored.", key)
+        return data
 
 
 class CodecSpec(BaseModel):
