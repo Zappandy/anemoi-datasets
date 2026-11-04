@@ -184,10 +184,15 @@ class Dataset:
     def initialise_done_flags(self, groups: int) -> None:
         """Initialize the progress tracking datasets."""
 
+        # One chunk per flag, so that parallel jobs marking different groups as done
+        # write different chunk files. With a single chunk, each mark_done() is a
+        # read-modify-write of the same file, which is only safe if file locking works
+        # across nodes; that depends on the file system and how it is mounted.
         self.add_array(
             name="_build/flags",
             data=np.array([False] * groups, dtype=bool),
             dimensions=("group",),
+            chunks=(1,),
         )
 
     def remove_group(self, name: str) -> None:
